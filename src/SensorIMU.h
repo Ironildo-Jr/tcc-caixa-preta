@@ -70,7 +70,7 @@ class SensorIMU {
 
   public:
     bool iniciar(uint8_t endereco) {
-      if (!mpu.begin(endereco)) return false;
+      if (!mpu.begin(endereco) && !rtc.begin(endereco)) return false;
       mpu.setAccelerometerRange(MPU6050_RANGE_8_G);
       mpu.setGyroRange(MPU6050_RANGE_500_DEG);
       mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
