@@ -4,6 +4,7 @@
 #include <Adafruit_MPU6050.h>
 #include <Wire.h>
 #include "DadosTelemetria.h"
+#include <RTClib.h>
 
 // ---------------------------------------------------------------------------
 // MONTAGEM DA PLACA
@@ -24,6 +25,7 @@ const float EIXO_FRENTE[3] = {0.0f, 0.0f, 1.0f};
 class SensorIMU {
   private:
     Adafruit_MPU6050 mpu;
+    RTC_DS3231 rtc;
 
     // Referencia da calibracao, em vetores unitarios nos eixos da PLACA:
     //   cima0    = oposto da gravidade quando calibrou ("Reto")
@@ -179,8 +181,17 @@ class SensorIMU {
       else if (d.movimentoFrontal < -1.2f) d.frontalTexto = "Freando";
       else d.frontalTexto = "Estavel";
 
-      d.milissegundos = millis();
-      strcpy(d.dataHora, "SEM_RTC");
+      DateTime agora = rtc.now();
+
+snprintf(
+  d.dataHora,
+  sizeof(d.dataHora),
+  "%04d-%02d-%02d %02d:%02d:%02d",
+  agora.year(), agora.month(), agora.day(),
+  agora.hour(), agora.minute(), agora.second()
+);
+
+d.milissegundos = millis();
 
       return d;
     }
