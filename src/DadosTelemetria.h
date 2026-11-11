@@ -1,15 +1,23 @@
 #ifndef DADOS_TELEMETRIA_H
 #define DADOS_TELEMETRIA_H
 
-#include <Arduino.h>
-
-enum EstadoMoto {
+enum EstadoMoto
+{
   NORMAL,
   ALERTA_QUEDA,
   ACIDENTE_CONFIRMADO
 };
 
-struct DadosTelemetria {
+const char* textoEstado(EstadoMoto e) {
+  switch (e) {
+    case NORMAL: return "NORMAL";
+    case ALERTA_QUEDA: return "ALERTA_QUEDA";
+    default: return "ACIDENTE_CONFIRMADO";
+  }
+};
+
+struct DadosTelemetria
+{
   char dataHora[20];
   int milissegundos;
   float ax, ay, az;
@@ -19,8 +27,8 @@ struct DadosTelemetria {
   float anguloLateral;
   float anguloFrontal;
   float movimentoFrontal;
-  const char* lateralTexto;
-  const char* frontalTexto;
+  const char *lateralTexto;
+  const char *frontalTexto;
 
   // Campos do GPS
   float latitude;
