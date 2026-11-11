@@ -3,6 +3,7 @@
 
 #include <RTClib.h>
 #include <Arduino.h>
+#include <sys/time.h>
 #include "DadosTelemetria.h"
 
 class SensorRTC
@@ -14,6 +15,15 @@ public:
   bool iniciar()
   {
     return rtc.begin();
+  }
+
+  bool sincronizarRelogioSistema()
+  {
+    const DateTime agora = rtc.now();
+    timeval instante;
+    instante.tv_sec = static_cast<time_t>(agora.unixtime());
+    instante.tv_usec = 0;
+    return settimeofday(&instante, nullptr) == 0;
   }
 
   void atualizarDados(DadosTelemetria &d)

@@ -14,9 +14,9 @@ public:
     CSV::imprimirCabecalho(Serial);
   }
 
-  void imprimirLinhaCSV(const DadosTelemetria &dados, const char *estado)
+  void imprimirLinhaCSV(const DadosTelemetria &dados, const char *estado, const char *fase = "MONITORAMENTO")
   {
-    CSV::imprimirLinha(Serial, dados, estado);
+    CSV::imprimirLinha(Serial, dados, estado, fase);
   }
 
   void imprimirBuffer(const BufferCircular &buffer)
@@ -25,8 +25,12 @@ public:
     for (int i = 0; i < buffer.getTamanho(); ++i)
     {
       DadosTelemetria dados;
-      if (buffer.obterAmostra(i, dados))
-        imprimirLinhaCSV(dados, textoEstado(ACIDENTE_CONFIRMADO));
+      EstadoMoto estado;
+      if (buffer.obterAmostra(i, dados, estado))
+      {
+        const char *fase = i == buffer.getTamanho() - 1 ? "CONFIRMACAO" : "PRE_EVENTO";
+        imprimirLinhaCSV(dados, textoEstado(estado), fase);
+      }
     }
     Serial.println("--- FIM DO BUFFER ---");
   }

@@ -45,6 +45,9 @@ void setup()
   if (!rtc.iniciar())
     falhaCritica("RTC nao encontrado.");
 
+  if (!rtc.sincronizarRelogioSistema())
+    falhaCritica("Nao foi possivel sincronizar o relogio do ESP32 com o RTC.");
+
   // rtc.ajustarParaHoraDaCompilacao(); // ajuste inicial
 
   Serial.println("Inicializando Acelerometro...");
@@ -61,7 +64,7 @@ void setup()
 
   Serial.println("Inicializando Cartão SD...");
   if (!cartaoSD.iniciar(5))
-    falhaCritica("Nao foi possivel inicializar o cartao SD ou abrir CAIXA.CSV.");
+    falhaCritica("Nao foi possivel inicializar o cartao SD.");
 
   logMonitor.imprimirCabecalhoCSV();
   proximaAmostra = millis();
@@ -89,28 +92,38 @@ void loop()
   DadosTelemetria dados = imu.lerDados();
   gps.atualizarDados(dados);
   rtc.atualizarDados(dados);
-  buffer.adicionar(dados);
 
-  const EstadoMoto estado = analisador.verificar(dados, agora);
-  logMonitor.imprimirLinhaCSV(dados, textoEstado(estado));
-
-  if (estado == ACIDENTE_CONFIRMADO && !sinistroConfirmado)
+  if (sinistroConfirmado)
   {
-    Serial.println("ACIDENTE CONFIRMADO. Mantendo registro por mais 5 segundos.");
-    if (!cartaoSD.salvarAmostra(dados, textoEstado(estado)))
-      falhaCritica("Falha ao gravar CAIXA.CSV no cartao SD.");
-    sinistroConfirmado = true;
-    fimJanelaPosSinistro = agora + Configuracao::JANELA_POS_SINISTRO_MS;
+    logMonitor.imprimirLinhaCSV(dados, textoEstado(ACIDENTE_CONFIRMADO), "POS_EVENTO");
+    if (!cartaoSD.salvarAmostra(dados, ACIDENTE_CONFIRMADO, "POS_EVENTO"))
+      falhaCritica("Falha ao gravar amostra pos-sinistro no cartao SD.");
+
+    if (static_cast<int32_t>(agora - fimJanelaPosSinistro) >= 0)
+    {
+      if (!cartaoSD.finalizar())
+        falhaCritica("Falha ao finalizar o arquivo de sinistro no cartao SD.");
+
+      registroFinalizado = true;
+      Serial.println("Buffer pre-evento e janela pos-evento gravados.");
+    }
+    return;
   }
 
-  if (sinistroConfirmado &&
-      static_cast<int32_t>(agora - fimJanelaPosSinistro) >= 0)
-  {
-    if (!cartaoSD.finalizar())
-      falhaCritica("Falha ao finalizar o arquivo de sinistro no cartao SD.");
+  const EstadoMoto estado = analisador.verificar(dados, agora);
+  buffer.adicionar(dados, estado);
+  logMonitor.imprimirLinhaCSV(
+      dados,
+      textoEstado(estado),
+      estado == ACIDENTE_CONFIRMADO ? "CONFIRMACAO" : "MONITORAMENTO");
 
-    registroFinalizado = true;
-    Serial.println("Janela pos-sinistro gravada; arquivo fechado.");
+  if (estado == ACIDENTE_CONFIRMADO)
+  {
+    Serial.println("ACIDENTE CONFIRMADO. Gravando buffer e iniciando janela pos-evento.");
+    if (!cartaoSD.salvarBuffer(buffer))
+      falhaCritica("Falha ao gravar o buffer do sinistro no cartao SD.");
+    sinistroConfirmado = true;
+    fimJanelaPosSinistro = agora + Configuracao::JANELA_POS_SINISTRO_MS;
     logMonitor.imprimirBuffer(buffer);
   }
 }

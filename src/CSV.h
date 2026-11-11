@@ -6,12 +6,19 @@
 
 namespace CSV
 {
-  inline void imprimirCabecalho(Print &destino)
+  inline const char *cabecalho()
   {
-    destino.println("Data_Hora,Milissegundos,Acel_X,Acel_Y,Acel_Z,Gyro_X,Gyro_Y,Gyro_Z,G_Total,Giro_Total,Angulo_Lateral,Angulo_Frontal,Movimento_Frontal,Lateral,Frontal,Latitude,Longitude,Velocidade_KMH,GPS_Valido,Estado");
+    return "Data_Hora,Milissegundos,Acel_X,Acel_Y,Acel_Z,Gyro_X,Gyro_Y,Gyro_Z,G_Total,Giro_Total,Angulo_Lateral,Angulo_Frontal,Movimento_Frontal,Lateral,Frontal,Latitude,Longitude,Velocidade_KMH,GPS_Valido,Estado,Fase_Sinistro";
   }
 
-  inline bool imprimirLinha(Print &destino, const DadosTelemetria &d, const char *estado)
+  inline bool imprimirCabecalho(Print &destino)
+  {
+    destino.clearWriteError();
+    destino.println(cabecalho());
+    return destino.getWriteError() == 0;
+  }
+
+  inline bool imprimirLinha(Print &destino, const DadosTelemetria &d, const char *estado, const char *fase)
   {
     destino.clearWriteError();
     destino.print(d.dataHora);
@@ -52,7 +59,9 @@ namespace CSV
     destino.print(",");
     destino.print(d.gpsValido ? "SIM" : "NAO");
     destino.print(",");
-    destino.println(estado);
+    destino.print(estado);
+    destino.print(",");
+    destino.println(fase);
     return destino.getWriteError() == 0;
   }
 }
