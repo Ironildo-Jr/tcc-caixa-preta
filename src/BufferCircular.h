@@ -1,22 +1,33 @@
 #pragma once
 #include "DadosTelemetria.h"
 
-class BufferCircular {
-  private:
-    static const int TAMANHO = 100; // 100 amostras a 10 Hz = 10 segundos
-    DadosTelemetria amostras[TAMANHO];
-    int indiceAtual = 0;
+class BufferCircular
+{
+private:
+  static const int TAMANHO = 100;
+  DadosTelemetria amostras[TAMANHO];
+  int indiceAtual = 0;
+  int quantidade = 0;
 
-  public:
-    void adicionar(DadosTelemetria d) {
-      amostras[indiceAtual] = d;
-      indiceAtual = (indiceAtual + 1) % TAMANHO;
-    }
+public:
+  void adicionar(const DadosTelemetria &dados)
+  {
+    amostras[indiceAtual] = dados;
+    indiceAtual = (indiceAtual + 1) % TAMANHO;
+    if (quantidade < TAMANHO)
+      ++quantidade;
+  }
 
-    // Retorna os dados ordenados cronologicamente (do mais antigo para o impacto)
-    DadosTelemetria obterAmostra(int i) {
-      return amostras[(indiceAtual + i) % TAMANHO]; 
-    }
+  bool obterAmostra(int indice, DadosTelemetria &dados) const
+  {
+    if (indice < 0 || indice >= quantidade)
+      return false;
 
-    int getTamanho() { return TAMANHO; }
+    const int indiceMaisAntigo = (quantidade == TAMANHO) ? indiceAtual : 0;
+    dados = amostras[(indiceMaisAntigo + indice) % TAMANHO];
+    return true;
+  }
+
+  int getTamanho() const { return quantidade; }
+  int getCapacidade() const { return TAMANHO; }
 };

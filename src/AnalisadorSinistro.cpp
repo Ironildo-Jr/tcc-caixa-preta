@@ -5,22 +5,21 @@ AnalisadorSinistro::AnalisadorSinistro()
   estadoAtual = NORMAL;
   tempoInicioQueda = 0;
   tempoInicioRecuperacao = 0;
+  recuperacaoEmCurso = false;
   impactoDuranteAlerta = false;
 }
 
-EstadoMoto AnalisadorSinistro::verificar(DadosTelemetria dados, unsigned long tempoAtual)
+EstadoMoto AnalisadorSinistro::verificar(const DadosTelemetria &dados, unsigned long tempoAtual)
 {
-  // 1. Processa a maior inclinação
   float absLateral = fabs(dados.anguloLateral);
   float absFrontal = fabs(dados.anguloFrontal);
   float maiorInclinacao = (absFrontal > absLateral) ? absFrontal : absLateral;
 
-  // 2. Avalia condições físicas
-  bool inclinacaoSuspeita = maiorInclinacao > LIMITE_ANGULO_QUEDA_ALERTA;
-  bool inclinacaoConfirmada = maiorInclinacao > LIMITE_ANGULO_QUEDA_CONFIRMAR;
-  bool recuperouPosicao = maiorInclinacao < LIMITE_ANGULO_RECUPERAR;
-  bool impactoForte = dados.gTotal > LIMITE_IMPACTO_G;
-  bool giroBaixo = dados.giroTotal < LIMITE_GIRO_PARADO;
+  const bool inclinacaoSuspeita = maiorInclinacao > Configuracao::LIMITE_ANGULO_QUEDA_ALERTA;
+  const bool inclinacaoConfirmada = maiorInclinacao > Configuracao::LIMITE_ANGULO_QUEDA_CONFIRMAR;
+  const bool recuperouPosicao = maiorInclinacao < Configuracao::LIMITE_ANGULO_RECUPERAR;
+  const bool impactoForte = dados.gTotal > Configuracao::LIMITE_IMPACTO_G;
+  const bool giroBaixo = dados.giroTotal < Configuracao::LIMITE_GIRO_PARADO;
 
   // 3. Máquina de Estados
   switch (estadoAtual)
@@ -30,7 +29,7 @@ EstadoMoto AnalisadorSinistro::verificar(DadosTelemetria dados, unsigned long te
     {
       estadoAtual = ALERTA_QUEDA;
       tempoInicioQueda = tempoAtual;
-      tempoInicioRecuperacao = 0;
+      recuperacaoEmCurso = false;
       impactoDuranteAlerta = impactoForte;
     }
     break;
@@ -43,18 +42,22 @@ EstadoMoto AnalisadorSinistro::verificar(DadosTelemetria dados, unsigned long te
     // Validação de falso positivo (recuperação)
     if (recuperouPosicao)
     {
-      if (tempoInicioRecuperacao == 0)
+      if (!recuperacaoEmCurso)
+      {
         tempoInicioRecuperacao = tempoAtual;
+        recuperacaoEmCurso = true;
+      }
 
-      if (tempoAtual - tempoInicioRecuperacao >= TEMPO_RECUPERACAO)
+      if (tempoAtual - tempoInicioRecuperacao >= Configuracao::TEMPO_RECUPERACAO_MS)
       {
         estadoAtual = NORMAL;
         impactoDuranteAlerta = false;
+        recuperacaoEmCurso = false;
       }
     }
     else
     {
-      tempoInicioRecuperacao = 0; // Zera se voltar a inclinar
+      recuperacaoEmCurso = false;
     }
 
     // Validação de confirmação de sinistro
@@ -63,11 +66,11 @@ EstadoMoto AnalisadorSinistro::verificar(DadosTelemetria dados, unsigned long te
       unsigned long tempoEmAlerta = tempoAtual - tempoInicioQueda;
       bool evidenciaForte = inclinacaoConfirmada || (impactoDuranteAlerta && inclinacaoSuspeita);
 
-      if (tempoEmAlerta >= TEMPO_CONFIRMAR_QUEDA && evidenciaForte && giroBaixo)
+      if (tempoEmAlerta >= Configuracao::TEMPO_CONFIRMAR_QUEDA_MS && evidenciaForte && giroBaixo)
       {
         estadoAtual = ACIDENTE_CONFIRMADO;
       }
-      else if (tempoEmAlerta >= TEMPO_CONFIRMAR_MAXIMO && inclinacaoConfirmada)
+      else if (tempoEmAlerta >= Configuracao::TEMPO_CONFIRMAR_MAXIMO_MS && inclinacaoConfirmada)
       {
         estadoAtual = ACIDENTE_CONFIRMADO;
       }
@@ -78,7 +81,7 @@ EstadoMoto AnalisadorSinistro::verificar(DadosTelemetria dados, unsigned long te
   return estadoAtual;
 }
 
-EstadoMoto AnalisadorSinistro::getEstadoAtual()
+EstadoMoto AnalisadorSinistro::getEstadoAtual() const
 {
   return estadoAtual;
 }

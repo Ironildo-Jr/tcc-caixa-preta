@@ -9,6 +9,7 @@
 #include "BufferCircular.h"
 #include "ArmazenamentoSD.h"
 #include "LogMonitor.h"
+#include "Configuracao.h"
 
 SensorIMU imu;
 SensorGPS gps;
@@ -18,8 +19,18 @@ BufferCircular buffer;
 ArmazenamentoSD cartaoSD;
 LogMonitor logMonitor;
 
-// Flag para garantir que o SD só será gravado UMA vez após o acidente
-bool sinistroGravado = false;
+uint32_t proximaAmostra = 0;
+uint32_t fimJanelaPosSinistro = 0;
+bool sinistroConfirmado = false;
+bool registroFinalizado = false;
+
+void falhaCritica(const char *mensagem)
+{
+  Serial.print("ERRO CRITICO: ");
+  Serial.println(mensagem);
+  while (true)
+    delay(1000);
+}
 
 void setup()
 {
@@ -31,58 +42,75 @@ void setup()
 
   Wire.begin(21, 22);
   Serial.println("Inicializando RTC...");
-  rtc.iniciar();
+  if (!rtc.iniciar())
+    falhaCritica("RTC nao encontrado.");
+
+  // rtc.ajustarParaHoraDaCompilacao(); // ajuste inicial
+
   Serial.println("Inicializando Acelerometro...");
-  imu.iniciar();
+  if (!imu.iniciar())
+    falhaCritica("MPU6050 nao encontrado no endereco 0x69.");
+
   Serial.println("Calibrando Acelerometro...");
-  imu.calibrar();
+  if (!imu.calibrar())
+    falhaCritica("Calibracao da IMU falhou ou excedeu as tentativas.");
+
   Serial.println("Inicializando GPS...");
-  gps.iniciar(16, 17, 9600); // Inicializa UART2 (RX2=16, TX2=17)
+  if (!gps.iniciar(16, 17, 9600))
+    Serial.println("AVISO: GPS indisponivel; coordenadas serao marcadas como invalidas.");
+
   Serial.println("Inicializando Cartão SD...");
-  cartaoSD.iniciar(5);
+  if (!cartaoSD.iniciar(5))
+    falhaCritica("Nao foi possivel inicializar o cartao SD ou abrir CAIXA.CSV.");
+
   logMonitor.imprimirCabecalhoCSV();
+  proximaAmostra = millis();
 }
 
 void loop()
 {
-  // 1. Se o acidente JÁ FOI GRAVADO, não atualiza o buffer e nem grava mais nada
-  if (sinistroGravado)
+  if (registroFinalizado)
   {
-    delay(1000);
-    return; // Sai do loop sem alterar a memória
+    delay(100);
+    return;
   }
 
-  // 2. Lê a IMU
+  const uint32_t agora = millis();
+  if (static_cast<int32_t>(agora - proximaAmostra) < 0)
+  {
+    delay(1);
+    return;
+  }
+
+  proximaAmostra += Configuracao::INTERVALO_AMOSTRAGEM_MS;
+  if (static_cast<int32_t>(agora - proximaAmostra) >= 0)
+    proximaAmostra = agora + Configuracao::INTERVALO_AMOSTRAGEM_MS;
+
   DadosTelemetria dados = imu.lerDados();
-
-  // 3. Atualiza e injeta os dados de GPS
   gps.atualizarDados(dados);
-
-  // 4. Atualiza e injeta os dados de RTC
   rtc.atualizarDados(dados);
-
-  // 5. Se ainda não houve acidente gravado, atualiza o buffer circular na RAM
   buffer.adicionar(dados);
 
-  // 7. Avalia a física do veículo
-  EstadoMoto estado = analisador.verificar(dados, millis());
-
+  const EstadoMoto estado = analisador.verificar(dados, agora);
   logMonitor.imprimirLinhaCSV(dados, textoEstado(estado));
 
-  // 6. Se o acidente for confirmado AGORA, realiza a gravação do buffer
-  if (estado == ACIDENTE_CONFIRMADO)
+  if (estado == ACIDENTE_CONFIRMADO && !sinistroConfirmado)
   {
-    Serial.println("ACIDENTE CONFIRMADO! Gravando histórico no Cartão SD...");
-
-    // Grava as 50 amostras dos 10 segundos anteriores
-    cartaoSD.salvarLogSinistro(buffer);
-
-    // Marca a flag para bloquear gravações posteriores
-    sinistroGravado = true;
-
-    Serial.println("Logs protegidos contra sobrescrita.");
-    logMonitor.imprimirBuffer(buffer);
+    Serial.println("ACIDENTE CONFIRMADO. Mantendo registro por mais 5 segundos.");
+    if (!cartaoSD.salvarAmostra(dados, textoEstado(estado)))
+      falhaCritica("Falha ao gravar CAIXA.CSV no cartao SD.");
+    sinistroConfirmado = true;
+    fimJanelaPosSinistro = agora + Configuracao::JANELA_POS_SINISTRO_MS;
   }
 
-  delay(100); // Taxa de amostragem (5 Hz)
+  if (sinistroConfirmado &&
+      static_cast<int32_t>(agora - fimJanelaPosSinistro) >= 0)
+  {
+    if (!cartaoSD.finalizar())
+      falhaCritica("Falha ao finalizar o arquivo de sinistro no cartao SD.");
+
+    registroFinalizado = true;
+    Serial.println("Janela pos-sinistro gravada; arquivo fechado.");
+    logMonitor.imprimirBuffer(buffer);
+  }
 }

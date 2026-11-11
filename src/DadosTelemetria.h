@@ -1,6 +1,8 @@
 #ifndef DADOS_TELEMETRIA_H
 #define DADOS_TELEMETRIA_H
 
+#include <stdint.h>
+
 enum EstadoMoto
 {
   NORMAL,
@@ -8,18 +10,25 @@ enum EstadoMoto
   ACIDENTE_CONFIRMADO
 };
 
-const char* textoEstado(EstadoMoto e) {
-  switch (e) {
-    case NORMAL: return "NORMAL";
-    case ALERTA_QUEDA: return "ALERTA_QUEDA";
-    default: return "ACIDENTE_CONFIRMADO";
+inline const char *textoEstado(EstadoMoto e)
+{
+  switch (e)
+  {
+  case NORMAL:
+    return "NORMAL";
+  case ALERTA_QUEDA:
+    return "ALERTA_QUEDA";
+  case ACIDENTE_CONFIRMADO:
+    return "ACIDENTE_CONFIRMADO";
+  default:
+    return "DESCONHECIDO";
   }
-};
+}
 
 struct DadosTelemetria
 {
   char dataHora[20];
-  int milissegundos;
+  uint32_t milissegundos;
   float ax, ay, az;
   float gx, gy, gz;
   float gTotal;

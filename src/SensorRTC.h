@@ -2,6 +2,7 @@
 #define SENSOR_RTC_H
 
 #include <RTClib.h>
+#include <Arduino.h>
 #include "DadosTelemetria.h"
 
 class SensorRTC
@@ -12,9 +13,7 @@ private:
 public:
   bool iniciar()
   {
-    if (!rtc.begin())
-      return false;
-    return true;
+    return rtc.begin();
   }
 
   void atualizarDados(DadosTelemetria &d)
@@ -29,7 +28,11 @@ public:
         agora.hour(), agora.minute(), agora.second());
 
     d.milissegundos = millis();
-  };
+  }
+  void ajustarParaHoraDaCompilacao()
+  {
+    rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
+  }
 };
 
 #endif
