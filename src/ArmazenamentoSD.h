@@ -7,6 +7,7 @@
 #include "CSV.h"
 #include "BufferCircular.h"
 #include "Configuracao.h"
+#include "LogRemoto.h"
 
 class ArmazenamentoSD
 {
@@ -39,7 +40,7 @@ private:
         if (strcmp(primeiraLinha, CSV::cabecalho()) != 0)
         {
           existente.close();
-          Serial.println("ERRO: LOG.CSV existente nao possui o cabecalho esperado. Preserve o arquivo e renomeie-o antes do proximo sinistro.");
+          logRemoto.println("ERRO: LOG.CSV existente nao possui o cabecalho esperado. Preserve o arquivo e renomeie-o antes do proximo sinistro.");
           return false;
         }
       }
@@ -69,7 +70,7 @@ private:
       }
     }
 
-    Serial.println("Gravando sinistro em /LOG.CSV");
+    logRemoto.println("Gravando sinistro em /LOG.CSV");
     ultimoFlush = millis();
     return true;
   }

@@ -5,23 +5,24 @@
 #include "DadosTelemetria.h"
 #include "BufferCircular.h"
 #include "CSV.h"
+#include "LogRemoto.h"
 
 class LogMonitor
 {
 public:
   void imprimirCabecalhoCSV()
   {
-    CSV::imprimirCabecalho(Serial);
+    CSV::imprimirCabecalho(logRemoto);
   }
 
   void imprimirLinhaCSV(const DadosTelemetria &dados, const char *estado, const char *fase = "MONITORAMENTO")
   {
-    CSV::imprimirLinha(Serial, dados, estado, fase);
+    CSV::imprimirLinha(logRemoto, dados, estado, fase);
   }
 
   void imprimirBuffer(const BufferCircular &buffer)
   {
-    Serial.println("--- BUFFER DO SINISTRO ---");
+    logRemoto.println("--- BUFFER DO SINISTRO ---");
     for (int i = 0; i < buffer.getTamanho(); ++i)
     {
       DadosTelemetria dados;
@@ -32,7 +33,7 @@ public:
         imprimirLinhaCSV(dados, textoEstado(estado), fase);
       }
     }
-    Serial.println("--- FIM DO BUFFER ---");
+    logRemoto.println("--- FIM DO BUFFER ---");
   }
 };
 

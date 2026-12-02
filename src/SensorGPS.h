@@ -5,6 +5,7 @@
 #include <TinyGPS++.h>
 #include "Configuracao.h"
 #include "DadosTelemetria.h"
+#include "LogRemoto.h"
 
 class SensorGPS
 {
@@ -36,10 +37,6 @@ public:
 
     const bool localizacaoAtual = gps.location.isValid() &&
                                   gps.location.age() <= Configuracao::GPS_IDADE_MAXIMA_MS;
-    Serial.print("GPS valido: ");
-    Serial.print(gps.location.isValid());
-    Serial.print(" Idade: ");
-    Serial.println(gps.location.age());
     if (localizacaoAtual)
     {
       d.latitude = gps.location.lat();

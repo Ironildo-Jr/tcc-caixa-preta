@@ -5,6 +5,9 @@
 
 namespace Configuracao
 {
+  static const char *WIFI_LOG_SSID = "CaixaPreta-ESP32";
+  static const char *WIFI_LOG_SENHA = "caixapretatcc";
+
   static const uint32_t INTERVALO_AMOSTRAGEM_MS = 100;
   static const uint32_t INTERVALO_FLUSH_SD_MS = 1000;
   static const uint32_t JANELA_POS_SINISTRO_MS = 5000;

@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 
+#include "LogRemoto.h"
 #include "DadosTelemetria.h"
 #include "SensorIMU.h"
 #include "SensorGPS.h"
@@ -18,6 +19,7 @@ AnalisadorSinistro analisador;
 BufferCircular buffer;
 ArmazenamentoSD cartaoSD;
 LogMonitor logMonitor;
+LogRemoto logRemoto;
 
 uint32_t proximaAmostra = 0;
 uint32_t fimJanelaPosSinistro = 0;
@@ -26,22 +28,26 @@ bool registroFinalizado = false;
 
 void falhaCritica(const char *mensagem)
 {
-  Serial.print("ERRO CRITICO: ");
-  Serial.println(mensagem);
+  logRemoto.print("ERRO CRITICO: ");
+  logRemoto.println(mensagem);
   while (true)
-    delay(1000);
+  {
+    logRemoto.handleClient();
+    delay(10);
+  }
 }
 
 void setup()
 {
-  Serial.begin(115200);
+  if (!logRemoto.begin())
+    logRemoto.println("ERRO: Nao foi possivel iniciar o ponto de acesso Wi-Fi para os logs.");
 
-  Serial.println("\n=================================");
-  Serial.println("--- CAIXA PRETA: INICIANDO ---");
-  Serial.println("=================================");
+  logRemoto.println("\n=================================");
+  logRemoto.println("--- CAIXA PRETA: INICIANDO ---");
+  logRemoto.println("=================================");
 
   Wire.begin(21, 22);
-  Serial.println("Inicializando RTC...");
+  logRemoto.println("Inicializando RTC...");
   if (!rtc.iniciar())
     falhaCritica("RTC nao encontrado.");
 
@@ -50,19 +56,19 @@ void setup()
 
   // rtc.ajustarParaHoraDaCompilacao(); // ajuste inicial
 
-  Serial.println("Inicializando Acelerometro...");
+  logRemoto.println("Inicializando Acelerometro...");
   if (!imu.iniciar())
     falhaCritica("MPU6050 nao encontrado no endereco 0x69.");
 
-  Serial.println("Calibrando Acelerometro...");
+  logRemoto.println("Calibrando Acelerometro...");
   if (!imu.calibrar())
     falhaCritica("Calibracao da IMU falhou ou excedeu as tentativas.");
 
-  Serial.println("Inicializando GPS...");
+  logRemoto.println("Inicializando GPS...");
   if (!gps.iniciar(16, 17, 9600))
-    Serial.println("AVISO: GPS indisponivel; coordenadas serao marcadas como invalidas.");
+    logRemoto.println("AVISO: GPS indisponivel; coordenadas serao marcadas como invalidas.");
 
-  Serial.println("Inicializando Cartão SD...");
+  logRemoto.println("Inicializando Cartão SD...");
   if (!cartaoSD.iniciar(5))
     falhaCritica("Nao foi possivel inicializar o cartao SD.");
 
@@ -72,6 +78,8 @@ void setup()
 
 void loop()
 {
+  logRemoto.handleClient();
+
   if (registroFinalizado)
   {
     delay(100);
@@ -105,7 +113,7 @@ void loop()
         falhaCritica("Falha ao finalizar o arquivo de sinistro no cartao SD.");
 
       registroFinalizado = true;
-      Serial.println("Buffer pre-evento e janela pos-evento gravados.");
+      logRemoto.println("Buffer pre-evento e janela pos-evento gravados.");
     }
     return;
   }
@@ -119,7 +127,7 @@ void loop()
 
   if (estado == ACIDENTE_CONFIRMADO)
   {
-    Serial.println("ACIDENTE CONFIRMADO. Gravando buffer e iniciando janela pos-evento.");
+    logRemoto.println("ACIDENTE CONFIRMADO. Gravando buffer e iniciando janela pos-evento.");
     if (!cartaoSD.salvarBuffer(buffer))
       falhaCritica("Falha ao gravar o buffer do sinistro no cartao SD.");
     sinistroConfirmado = true;

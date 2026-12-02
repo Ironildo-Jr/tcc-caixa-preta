@@ -6,6 +6,7 @@
 #include <Wire.h>
 #include "DadosTelemetria.h"
 #include "ProcessadorIMU.h"
+#include "LogRemoto.h"
 
 // Configure o eixo da placa que aponta para a frente do veiculo.
 static const float EIXO_FRENTE[3] = {0.0f, 0.0f, 1.0f};
@@ -74,8 +75,8 @@ public:
 
       if (!estavel)
       {
-        Serial.printf("IMU instavel (variacao %.2f m/s²). Mantenha parada [%d/%d].\n",
-                      variacaoMaxima, tentativa, MAX_TENTATIVAS_CALIBRACAO);
+        logRemoto.printf("IMU instavel (variacao %.2f m/s²). Mantenha parada [%d/%d].\n",
+                         variacaoMaxima, tentativa, MAX_TENTATIVAS_CALIBRACAO);
         delay(500);
       }
     }
@@ -90,8 +91,8 @@ public:
     if (!processador.calibrar(media, EIXO_FRENTE))
       return false;
 
-    Serial.printf("IMU calibrada | aceleracao: %.2f m/s²\n",
-                  sqrtf(media[0] * media[0] + media[1] * media[1] + media[2] * media[2]));
+    logRemoto.printf("IMU calibrada | aceleracao: %.2f m/s²\n",
+                     sqrtf(media[0] * media[0] + media[1] * media[1] + media[2] * media[2]));
     return true;
   }
 
