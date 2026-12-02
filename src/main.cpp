@@ -26,6 +26,11 @@ uint32_t proximaAmostra = 0;
 uint32_t fimJanelaPosSinistro = 0;
 bool sinistroGravado = false;
 
+bool ajustarHoraRTC(int ano, int mes, int dia, int hora, int minuto, int segundo)
+{
+  return rtc.ajustarHora(ano, mes, dia, hora, minuto, segundo);
+}
+
 void falhaCritica(const char *mensagem)
 {
   logRemoto.print("ERRO CRITICO: ");
@@ -39,6 +44,7 @@ void falhaCritica(const char *mensagem)
 
 void setup()
 {
+  logRemoto.setAjustadorHora(ajustarHoraRTC);
   if (!logRemoto.begin())
     logRemoto.println("ERRO: Nao foi possivel iniciar o ponto de acesso Wi-Fi para os logs.");
 
@@ -54,15 +60,21 @@ void setup()
   if (!rtc.sincronizarRelogioSistema())
     falhaCritica("Nao foi possivel sincronizar o relogio do ESP32 com o RTC.");
 
-  // rtc.ajustarParaHoraDaCompilacao(); // ajuste inicial
-
   logRemoto.println("Inicializando Acelerometro...");
   if (!imu.iniciar())
     falhaCritica("MPU6050 nao encontrado no endereco 0x69.");
 
   logRemoto.println("Calibrando Acelerometro...");
-  if (!imu.calibrar())
-    falhaCritica("Calibracao da IMU falhou ou excedeu as tentativas.");
+  while (!imu.calibrar())
+  {
+    logRemoto.println("AVISO: Calibracao da IMU nao concluida. Mantenha a moto parada; nova tentativa em 1 segundo.");
+    const uint32_t inicioEspera = millis();
+    while (millis() - inicioEspera < 1000)
+    {
+      logRemoto.handleClient();
+      delay(10);
+    }
+  }
 
   logRemoto.println("Inicializando GPS...");
   if (!gps.iniciar(16, 17, 9600))

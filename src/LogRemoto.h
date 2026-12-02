@@ -21,16 +21,53 @@ static const char PAGINA_LOG_REMOTO[] PROGMEM = R"rawliteral(
     body { margin: 1rem; background: #111827; color: #e5e7eb; font: 16px system-ui, sans-serif; }
     h1 { font-size: 1.25rem; }
     #status { color: #9ca3af; }
+    button { padding: .6rem .9rem; border: 0; border-radius: .35rem; background: #2563eb; color: white; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
     pre { height: 75vh; overflow: auto; padding: 1rem; background: #030712; white-space: pre-wrap; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
   <h1>Monitor da Caixa Preta</h1>
   <div id="status">Conectando...</div>
+  <p><button id="ajustar-hora" type="button">Acertar hora do RTC com este computador</button></p>
+  <div id="status-hora"></div>
   <pre id="logs"></pre>
   <script>
     const output = document.getElementById('logs');
     const status = document.getElementById('status');
+    const statusHora = document.getElementById('status-hora');
+    const botaoHora = document.getElementById('ajustar-hora');
+
+    async function ajustarHora() {
+      botaoHora.disabled = true;
+      statusHora.textContent = 'Enviando hora do computador...';
+      const agora = new Date();
+      const parametros = new URLSearchParams({
+        ano: String(agora.getFullYear()),
+        mes: String(agora.getMonth() + 1),
+        dia: String(agora.getDate()),
+        hora: String(agora.getHours()),
+        minuto: String(agora.getMinutes()),
+        segundo: String(agora.getSeconds())
+      });
+
+      try {
+        const resposta = await fetch('/hora', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: parametros.toString(),
+          cache: 'no-store'
+        });
+        const mensagem = await resposta.text();
+        if (!resposta.ok) throw new Error(mensagem || 'HTTP ' + resposta.status);
+        statusHora.textContent = mensagem;
+      } catch (erro) {
+        statusHora.textContent = 'Falha ao ajustar o RTC: ' + erro.message;
+      } finally {
+        botaoHora.disabled = false;
+      }
+    }
+
     async function atualizar() {
       try {
         const resposta = await fetch('/logs', { cache: 'no-store' });
@@ -42,6 +79,7 @@ static const char PAGINA_LOG_REMOTO[] PROGMEM = R"rawliteral(
         status.textContent = 'Sem conexao com o ESP32. Tentando novamente...';
       }
     }
+    botaoHora.addEventListener('click', ajustarHora);
     atualizar();
     setInterval(atualizar, 1000);
   </script>
@@ -63,6 +101,8 @@ private:
   size_t tamanhoAtual = 0;
   bool linhaTruncada = false;
   bool iniciado = false;
+  using AjustadorHora = bool (*)(int, int, int, int, int, int);
+  AjustadorHora ajustadorHora = nullptr;
 
   void concluirLinha()
   {
@@ -107,7 +147,51 @@ private:
     servidor.send(200, "text/plain; charset=utf-8", resposta);
   }
 
+  void ajustarHora()
+  {
+    if (ajustadorHora == nullptr)
+    {
+      servidor.send(503, "text/plain; charset=utf-8", "Ajuste de hora indisponivel");
+      return;
+    }
+
+    const char *nomes[] = {"ano", "mes", "dia", "hora", "minuto", "segundo"};
+    int valores[6];
+    for (size_t i = 0; i < 6; ++i)
+    {
+      if (!servidor.hasArg(nomes[i]))
+      {
+        servidor.send(400, "text/plain; charset=utf-8", "Parametro de data/hora ausente");
+        return;
+      }
+
+      const String argumento = servidor.arg(nomes[i]);
+      char *fim = nullptr;
+      const long valor = strtol(argumento.c_str(), &fim, 10);
+      if (argumento.length() == 0 || fim == argumento.c_str() || *fim != '\0' ||
+          valor < 0 || valor > 9999)
+      {
+        servidor.send(400, "text/plain; charset=utf-8", "Parametro de data/hora invalido");
+        return;
+      }
+      valores[i] = static_cast<int>(valor);
+    }
+
+    if (!ajustadorHora(valores[0], valores[1], valores[2],
+                       valores[3], valores[4], valores[5]))
+    {
+      servidor.send(400, "text/plain; charset=utf-8", "Data/hora invalida ou falha ao ajustar o RTC");
+      return;
+    }
+    servidor.send(200, "text/plain; charset=utf-8", "RTC ajustado com a hora deste computador");
+  }
+
 public:
+  void setAjustadorHora(AjustadorHora ajustador)
+  {
+    ajustadorHora = ajustador;
+  }
+
   bool begin()
   {
     Serial.begin(115200);
@@ -119,6 +203,8 @@ public:
                 { servidor.send_P(200, "text/html; charset=utf-8", PAGINA_LOG_REMOTO); });
     servidor.on("/logs", HTTP_GET, [this]()
                 { servirLogs(); });
+    servidor.on("/hora", HTTP_POST, [this]()
+                { ajustarHora(); });
     servidor.onNotFound([this]()
                         { servidor.send(404, "text/plain; charset=utf-8", "Nao encontrado"); });
     servidor.begin();

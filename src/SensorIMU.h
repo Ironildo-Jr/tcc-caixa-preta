@@ -48,6 +48,7 @@ public:
       for (int amostra = 0; amostra < AMOSTRAS_CALIBRACAO; ++amostra)
       {
         mpu.getEvent(&aceleracao, &giro, &temperatura);
+        logRemoto.handleClient();
         const float valores[3] = {
             aceleracao.acceleration.x,
             aceleracao.acceleration.y,

@@ -39,9 +39,28 @@ public:
 
     d.milissegundos = millis();
   }
-  void ajustarParaHoraDaCompilacao()
+  bool ajustarHora(int ano, int mes, int dia, int hora, int minuto, int segundo)
   {
-    rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
+    if (ano < 2000 || ano > 2099 ||
+        mes < 1 || mes > 12 ||
+        dia < 1 || dia > 31 ||
+        hora < 0 || hora > 23 ||
+        minuto < 0 || minuto > 59 ||
+        segundo < 0 || segundo > 59)
+      return false;
+
+    const DateTime dataHora(
+        static_cast<uint16_t>(ano),
+        static_cast<uint8_t>(mes),
+        static_cast<uint8_t>(dia),
+        static_cast<uint8_t>(hora),
+        static_cast<uint8_t>(minuto),
+        static_cast<uint8_t>(segundo));
+    if (!dataHora.isValid())
+      return false;
+
+    rtc.adjust(dataHora);
+    return sincronizarRelogioSistema();
   }
 };
 
