@@ -21,7 +21,7 @@ EstadoMoto AnalisadorSinistro::verificar(const DadosTelemetria &dados, unsigned 
   const bool impactoForte = dados.gTotal > Configuracao::LIMITE_IMPACTO_G;
   const bool giroBaixo = dados.giroTotal < Configuracao::LIMITE_GIRO_PARADO;
 
-  // 3. Máquina de Estados
+  // Máquina de estados do monitoramento e da gravacao do sinistro.
   switch (estadoAtual)
   {
   case NORMAL:
@@ -76,6 +76,11 @@ EstadoMoto AnalisadorSinistro::verificar(const DadosTelemetria &dados, unsigned 
       }
     }
     break;
+
+  case ACIDENTE_CONFIRMADO:
+  case GRAVANDO_SINISTRO:
+  case SINISTRO_GRAVADO:
+    break;
   }
 
   return estadoAtual;
@@ -84,4 +89,22 @@ EstadoMoto AnalisadorSinistro::verificar(const DadosTelemetria &dados, unsigned 
 EstadoMoto AnalisadorSinistro::getEstadoAtual() const
 {
   return estadoAtual;
+}
+
+bool AnalisadorSinistro::iniciarGravacao()
+{
+  if (estadoAtual != ACIDENTE_CONFIRMADO)
+    return false;
+
+  estadoAtual = GRAVANDO_SINISTRO;
+  return true;
+}
+
+bool AnalisadorSinistro::marcarSinistroGravado()
+{
+  if (estadoAtual != GRAVANDO_SINISTRO)
+    return false;
+
+  estadoAtual = SINISTRO_GRAVADO;
+  return true;
 }

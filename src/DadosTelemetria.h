@@ -7,7 +7,9 @@ enum EstadoMoto
 {
   NORMAL,
   ALERTA_QUEDA,
-  ACIDENTE_CONFIRMADO
+  ACIDENTE_CONFIRMADO,
+  GRAVANDO_SINISTRO,
+  SINISTRO_GRAVADO
 };
 
 inline const char *textoEstado(EstadoMoto e)
@@ -20,6 +22,10 @@ inline const char *textoEstado(EstadoMoto e)
     return "ALERTA_QUEDA";
   case ACIDENTE_CONFIRMADO:
     return "ACIDENTE_CONFIRMADO";
+  case GRAVANDO_SINISTRO:
+    return "GRAVANDO_SINISTRO";
+  case SINISTRO_GRAVADO:
+    return "SINISTRO_GRAVADO";
   default:
     return "DESCONHECIDO";
   }

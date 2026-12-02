@@ -20,6 +20,8 @@ public:
   // O tempoAtual (millis) é injetado, facilitando testes automatizados
   EstadoMoto verificar(const DadosTelemetria &dados, unsigned long tempoAtual);
   EstadoMoto getEstadoAtual() const;
+  bool iniciarGravacao();
+  bool marcarSinistroGravado();
 };
 
 #endif

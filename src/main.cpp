@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <esp_sleep.h>
 
 #include "LogRemoto.h"
 #include "DadosTelemetria.h"
@@ -23,8 +24,7 @@ LogRemoto logRemoto;
 
 uint32_t proximaAmostra = 0;
 uint32_t fimJanelaPosSinistro = 0;
-bool sinistroConfirmado = false;
-bool registroFinalizado = false;
+bool sinistroGravado = false;
 
 void falhaCritica(const char *mensagem)
 {
@@ -80,10 +80,10 @@ void loop()
 {
   logRemoto.handleClient();
 
-  if (registroFinalizado)
+  if (sinistroGravado)
   {
-    delay(100);
-    return;
+    Serial.flush();
+    esp_deep_sleep_start();
   }
 
   const uint32_t agora = millis();
@@ -101,10 +101,10 @@ void loop()
   gps.atualizarDados(dados);
   rtc.atualizarDados(dados);
 
-  if (sinistroConfirmado)
+  if (analisador.getEstadoAtual() == GRAVANDO_SINISTRO)
   {
-    logMonitor.imprimirLinhaCSV(dados, textoEstado(ACIDENTE_CONFIRMADO), "POS_EVENTO");
-    if (!cartaoSD.salvarAmostra(dados, ACIDENTE_CONFIRMADO, "POS_EVENTO"))
+    logMonitor.imprimirLinhaCSV(dados, textoEstado(GRAVANDO_SINISTRO), "POS_EVENTO");
+    if (!cartaoSD.salvarAmostra(dados, GRAVANDO_SINISTRO, "POS_EVENTO"))
       falhaCritica("Falha ao gravar amostra pos-sinistro no cartao SD.");
 
     if (static_cast<int32_t>(agora - fimJanelaPosSinistro) >= 0)
@@ -112,8 +112,12 @@ void loop()
       if (!cartaoSD.finalizar())
         falhaCritica("Falha ao finalizar o arquivo de sinistro no cartao SD.");
 
-      registroFinalizado = true;
+      if (!analisador.marcarSinistroGravado())
+        falhaCritica("Transicao invalida para o estado SINISTRO_GRAVADO.");
+
+      sinistroGravado = true;
       logRemoto.println("Buffer pre-evento e janela pos-evento gravados.");
+      logRemoto.println("Entrando em Deep Sleep; reinicie ou desligue e ligue para rearmar.");
     }
     return;
   }
@@ -128,10 +132,25 @@ void loop()
   if (estado == ACIDENTE_CONFIRMADO)
   {
     logRemoto.println("ACIDENTE CONFIRMADO. Gravando buffer e iniciando janela pos-evento.");
-    if (!cartaoSD.salvarBuffer(buffer))
+    const uint32_t inicioTransferencia = micros();
+    const bool bufferSalvo = cartaoSD.salvarBuffer(buffer);
+    const uint32_t duracaoTransferenciaUs = micros() - inicioTransferencia;
+
+    if (!bufferSalvo)
+    {
+      logRemoto.printf("Transferencia RAM->SD falhou apos %lu us (%.3f ms)\n",
+                       static_cast<unsigned long>(duracaoTransferenciaUs),
+                       duracaoTransferenciaUs / 1000.0f);
       falhaCritica("Falha ao gravar o buffer do sinistro no cartao SD.");
-    sinistroConfirmado = true;
-    fimJanelaPosSinistro = agora + Configuracao::JANELA_POS_SINISTRO_MS;
+    }
+
+    if (!analisador.iniciarGravacao())
+      falhaCritica("Transicao invalida para o estado GRAVANDO_SINISTRO.");
+
     logMonitor.imprimirBuffer(buffer);
+    logRemoto.printf("Transferencia RAM->SD: %lu us (%.3f ms)\n",
+                     static_cast<unsigned long>(duracaoTransferenciaUs),
+                     duracaoTransferenciaUs / 1000.0f);
+    fimJanelaPosSinistro = millis() + Configuracao::JANELA_POS_SINISTRO_MS;
   }
 }
